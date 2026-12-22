@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "certmath-c99"
+version = "1.0.0"
+description = "Native C99/OpenMP certified numerical solvers with IEEE-754 directed rounding"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [
+  {name = "Mohamed Ghali", email = "mohamedghali3312@gmail.com"}
+]
+keywords = ["numerical-analysis", "interval-arithmetic", "ieee754", "c99", "openmp", "polynomial-roots", "riemann-zeta"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: C",
+  "License :: OSI Approved :: MIT License",
+  "Topic :: Scientific/Engineering :: Mathematics",
+]
+
+[project.urls]
+Homepage = "https://github.com"
+ORCID = "https://orcid.org"
