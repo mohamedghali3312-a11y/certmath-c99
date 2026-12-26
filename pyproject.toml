@@ -1,92 +1,28 @@
-"""
-certmath-c99: Native C99/OpenMP Certified Numerical Solvers (IEEE-754).
-Author: Mohamed Ghali (ORCID: 0009-0006-3364-5341)
-"""
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
 
-import ctypes
-import math
-import os
-import subprocess
-import tempfile
-
-__version__ = "1.2.0"
-__author__ = "Mohamed Ghali"
-__orcid__ = "0009-0006-3364-5341"
-
-SRC_DIR = os.path.join(os.path.dirname(__file__), "src")
-ENGINES = [
-    "mbc_cert.c",
-    "linear_cert.c",
-    "zeta_cert.c",
-    "goldbach_v8_cert.c",
-    "ramanujan_pi.c",
+[project]
+name = "certmath-c99"
+version = "1.2.1"
+description = "Native C99/OpenMP certified numerical solvers (IEEE-754 inclusion disks, Rump-Krawczyk, Riemann Zeta, Goldbach V8, Ramanujan Pi) with Lean 4 certificate export"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [
+  {name = "Mohamed Ghali", email = "mohamedghali3312@gmail.com"}
+]
+keywords = ["numerical-analysis", "interval-arithmetic", "ieee-754", "c99", "openmp", "lean4", "formal-verification"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: C",
+  "License :: OSI Approved :: MIT License",
+  "Topic :: Scientific/Engineering :: Mathematics"
 ]
 
+[project.urls]
+Homepage = "https://github.com"
+ORCID = "https://orcid.org"
 
-class CertInterval(ctypes.Structure):
-    _fields_ = [("lo", ctypes.c_double), ("hi", ctypes.c_double)]
-
-
-def list_sources():
-    """Return paths to the embedded C99/OpenMP certified solver sources."""
-    return {name: os.path.join(SRC_DIR, name) for name in ENGINES}
-
-
-def compile_engines(output_dir="."):
-    """Compile all embedded C99/OpenMP engines with IEEE-754 rounding flags."""
-    os.makedirs(output_dir, exist_ok=True)
-    binaries = {}
-    for src in ENGINES:
-        src_path = os.path.join(SRC_DIR, src)
-        bin_name = src.replace(".c", "")
-        out_path = os.path.join(output_dir, bin_name)
-        cmd = ["gcc", "-O3", "-frounding-math", "-fopenmp", src_path, "-o", out_path, "-lm"]
-        subprocess.run(cmd, check=True)
-        binaries[bin_name] = out_path
-    return binaries
-
-
-_shared_lib = None
-
-
-def _get_ramanujan_lib():
-    global _shared_lib
-    if _shared_lib is None:
-        src_path = os.path.join(SRC_DIR, "ramanujan_pi.c")
-        so_path = os.path.join(tempfile.gettempdir(), "libcertmath_ramanujan.so")
-        if not os.path.exists(so_path):
-            cmd = ["gcc", "-O3", "-fPIC", "-shared", "-frounding-math", src_path, "-o", so_path, "-lm"]
-            subprocess.run(cmd, check=True)
-        lib = ctypes.CDLL(so_path)
-        lib.certmath_pi_ramanujan.argtypes = [ctypes.c_int]
-        lib.certmath_pi_ramanujan.restype = CertInterval
-        _shared_lib = lib
-    return _shared_lib
-
-
-def certified_pi(terms: int = 3) -> tuple[float, float]:
-    """Compute a certified IEEE-754 interval [pi_lo, pi_hi] via Ramanujan's series."""
-    lib = _get_ramanujan_lib()
-    res = lib.certmath_pi_ramanujan(terms)
-    return (res.lo, res.hi)
-
-
-def export_pi_lean_certificate(terms: int = 3) -> str:
-    """Generate a standalone pure-rational Lean 4 certificate (zero sorryAx)."""
-    lo, hi = certified_pi(terms)
-    m_lo, e_lo = math.frexp(lo)
-    m_hi, e_hi = math.frexp(hi)
-    mant_lo, exp_lo = int(math.ldexp(m_lo, 53)), e_lo - 53
-    mant_hi, exp_hi = int(math.ldexp(m_hi, 53)), e_hi - 53
-
-    return (
-        "import Mathlib.Data.Rat.Defs\n"
-        "import Mathlib.Tactic.NormNum\n\n"
-        "namespace CertMath.Generated\n\n"
-        f"def piLo : ℚ := ({mant_lo} : ℚ) / (2 ^ {-exp_lo})\n"
-        f"def piHi : ℚ := ({mant_hi} : ℚ) / (2 ^ {-exp_hi})\n\n"
-        "theorem pi_interval_valid : piLo < piHi := by\n"
-        "  unfold piLo piHi\n"
-        "  norm_num\n\n"
-        "end CertMath.Generated\n"
-    )
+[tool.setuptools.package-data]
+certmath_c99 = ["src/*.c"]
