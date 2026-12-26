@@ -1,21 +1,78 @@
+"""
+certmath-c99: Native C99/OpenMP Certified Numerical Solvers (IEEE-754).
+Author: Mohamed Ghali (ORCID: 0009-0006-3364-5341)
+"""
+
 import ctypes
 import math
+import os
+import subprocess
+import tempfile
+
+__version__ = "1.2.1"
+__author__ = "Mohamed Ghali"
+__orcid__ = "0009-0006-3364-5341"
+
+SRC_DIR = os.path.join(os.path.dirname(__file__), "src")
+ENGINES = [
+    "mbc_cert.c",
+    "linear_cert.c",
+    "zeta_cert.c",
+    "goldbach_v8_cert.c",
+    "ramanujan_pi.c",
+]
 
 
 class CertInterval(ctypes.Structure):
     _fields_ = [("lo", ctypes.c_double), ("hi", ctypes.c_double)]
 
 
+def list_sources():
+    """Return paths to the embedded C99/OpenMP certified solver sources."""
+    return {name: os.path.join(SRC_DIR, name) for name in ENGINES}
+
+
+def compile_engines(output_dir="."):
+    """Compile all embedded C99/OpenMP engines with IEEE-754 rounding flags."""
+    os.makedirs(output_dir, exist_ok=True)
+    binaries = {}
+    for src in ENGINES:
+        src_path = os.path.join(SRC_DIR, src)
+        bin_name = src.replace(".c", "")
+        out_path = os.path.join(output_dir, bin_name)
+        cmd = ["gcc", "-O3", "-frounding-math", "-fopenmp", src_path, "-o", out_path, "-lm"]
+        subprocess.run(cmd, check=True)
+        binaries[bin_name] = out_path
+    return binaries
+
+
+_shared_lib = None
+
+
+def _get_ramanujan_lib():
+    global _shared_lib
+    if _shared_lib is None:
+        src_path = os.path.join(SRC_DIR, "ramanujan_pi.c")
+        so_path = os.path.join(tempfile.gettempdir(), "libcertmath_ramanujan_v121.so")
+        if not os.path.exists(so_path):
+            cmd = ["gcc", "-O3", "-fPIC", "-shared", "-frounding-math", src_path, "-o", so_path, "-lm"]
+            subprocess.run(cmd, check=True)
+        lib = ctypes.CDLL(so_path)
+        lib.certmath_pi_ramanujan.argtypes = [ctypes.c_int]
+        lib.certmath_pi_ramanujan.restype = CertInterval
+        _shared_lib = lib
+    return _shared_lib
+
+
 def certified_pi(terms: int = 3) -> tuple[float, float]:
-    """Calcule un encadrement certifié [pi_lo, pi_hi] via la série de Ramanujan en C99."""
-    _lib.certmath_pi_ramanujan.argtypes = [ctypes.c_int]
-    _lib.certmath_pi_ramanujan.restype = CertInterval
-    res = _lib.certmath_pi_ramanujan(terms)
+    """Compute a certified IEEE-754 interval [pi_lo, pi_hi] via Ramanujan's series."""
+    lib = _get_ramanujan_lib()
+    res = lib.certmath_pi_ramanujan(terms)
     return (res.lo, res.hi)
 
 
 def export_pi_lean_certificate(terms: int = 3) -> str:
-    """Génère le certificat rationnel pur Lean 4 (zéro sorryAx) des bornes de Pi."""
+    """Generate a standalone pure-rational Lean 4 certificate (zero sorryAx)."""
     lo, hi = certified_pi(terms)
     m_lo, e_lo = math.frexp(lo)
     m_hi, e_hi = math.frexp(hi)
