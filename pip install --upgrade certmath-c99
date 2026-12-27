@@ -1,0 +1,4 @@
+import certmath_c99
+
+print("Pi certifié :", certmath_c99.certified_pi(3))
+print("Rogers-Ramanujan K(1/2) :", certmath_c99.certified_rr_cf(0.5, 12))
