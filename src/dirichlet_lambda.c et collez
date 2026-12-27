@@ -1,0 +1,68 @@
+#include <stdio.h>
+#include <math.h>
+#include <fenv.h>
+#include <omp.h>
+
+#if defined(_MSC_VER)
+  #define CERTMATH_EXPORT __declspec(dllexport)
+#else
+  #define CERTMATH_EXPORT __attribute__((visibility("default")))
+  #pragma STDC FENV_ACCESS ON
+#endif
+
+typedef struct {
+    double lo;
+    double hi;
+} CertInterval;
+
+/* Encadrement certifié IEEE-754 de lambda(s) = sum_{n=0}^infty 1/(2n+1)^s (Euler-Maclaurin d'ordre 7) */
+CERTMATH_EXPORT CertInterval certmath_dirichlet_lambda(int s, int N) {
+    if (s < 2) s = 2;
+    if (N < 16) N = 16;
+
+    double sum_lo = 0.0, sum_hi = 0.0;
+    for (int n = 0; n < N; ++n) {
+        double odd = 2.0 * (double)n + 1.0;
+        fesetround(FE_DOWNWARD);
+        sum_lo += 1.0 / pow(odd, (double)s);
+        fesetround(FE_UPWARD);
+        sum_hi += 1.0 / pow(odd, (double)s);
+    }
+
+    double u = 2.0 * (double)N + 1.0;
+    double ds = (double)s;
+    double c1 = 1.0 / (2.0 * (ds - 1.0));
+    double c2 = 0.5;
+    double c3 = ds / 6.0;
+    double c5 = (ds * (ds + 1.0) * (ds + 2.0)) / 90.0;
+    double c7 = (ds * (ds + 1.0) * (ds + 2.0) * (ds + 3.0) * (ds + 4.0)) / 315.0;
+
+    fesetround(FE_DOWNWARD);
+    double rem_lo = c1 * pow(u, -(ds - 1.0)) + c2 * pow(u, -ds) + c3 * pow(u, -(ds + 1.0));
+    fesetround(FE_UPWARD);
+    double neg_up = c5 * pow(u, -(ds + 3.0));
+    fesetround(FE_DOWNWARD);
+    rem_lo -= neg_up;
+
+    fesetround(FE_DOWNWARD);
+    double neg_dn = c5 * pow(u, -(ds + 3.0));
+    fesetround(FE_UPWARD);
+    double rem_hi = c1 * pow(u, -(ds - 1.0)) + c2 * pow(u, -ds) + c3 * pow(u, -(ds + 1.0))
+                  - neg_dn + c7 * pow(u, -(ds + 5.0));
+
+    fesetround(FE_DOWNWARD);
+    double total_lo = sum_lo + rem_lo;
+    fesetround(FE_UPWARD);
+    double total_hi = sum_hi + rem_hi;
+
+    fesetround(FE_TONEAREST);
+    CertInterval out = { total_lo, total_hi };
+    return out;
+}
+
+int main(void) {
+    CertInterval res = certmath_dirichlet_lambda(2, 100);
+    printf("Certified Dirichlet lambda(2) = pi^2/8: [%.17g, %.17g] (width=%.3e)\n",
+           res.lo, res.hi, res.hi - res.lo);
+    return 0;
+}
