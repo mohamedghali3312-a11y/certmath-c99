@@ -9,7 +9,7 @@ import os
 import subprocess
 import tempfile
 
-__version__ = "1.2.1"
+__version__ = "1.3.0"
 __author__ = "Mohamed Ghali"
 __orcid__ = "0009-0006-3364-5341"
 
@@ -20,17 +20,15 @@ ENGINES = [
     "zeta_cert.c",
     "goldbach_v8_cert.c",
     "ramanujan_pi.c",
+    "rr_cf_cert.c",
 ]
-
 
 class CertInterval(ctypes.Structure):
     _fields_ = [("lo", ctypes.c_double), ("hi", ctypes.c_double)]
 
-
 def list_sources():
     """Return paths to the embedded C99/OpenMP certified solver sources."""
     return {name: os.path.join(SRC_DIR, name) for name in ENGINES}
-
 
 def compile_engines(output_dir="."):
     """Compile all embedded C99/OpenMP engines with IEEE-754 rounding flags."""
@@ -45,31 +43,33 @@ def compile_engines(output_dir="."):
         binaries[bin_name] = out_path
     return binaries
 
+_shared_libs = {}
 
-_shared_lib = None
-
-
-def _get_ramanujan_lib():
-    global _shared_lib
-    if _shared_lib is None:
-        src_path = os.path.join(SRC_DIR, "ramanujan_pi.c")
-        so_path = os.path.join(tempfile.gettempdir(), "libcertmath_ramanujan_v121.so")
+def _load_shared(src_name: str, so_tag: str):
+    if so_tag not in _shared_libs:
+        src_path = os.path.join(SRC_DIR, src_name)
+        so_path = os.path.join(tempfile.gettempdir(), f"libcertmath_{so_tag}.so")
         if not os.path.exists(so_path):
             cmd = ["gcc", "-O3", "-fPIC", "-shared", "-frounding-math", src_path, "-o", so_path, "-lm"]
             subprocess.run(cmd, check=True)
-        lib = ctypes.CDLL(so_path)
-        lib.certmath_pi_ramanujan.argtypes = [ctypes.c_int]
-        lib.certmath_pi_ramanujan.restype = CertInterval
-        _shared_lib = lib
-    return _shared_lib
-
+        _shared_libs[so_tag] = ctypes.CDLL(so_path)
+    return _shared_libs[so_tag]
 
 def certified_pi(terms: int = 3) -> tuple[float, float]:
     """Compute a certified IEEE-754 interval [pi_lo, pi_hi] via Ramanujan's series."""
-    lib = _get_ramanujan_lib()
+    lib = _load_shared("ramanujan_pi.c", "ramanujan_v130")
+    lib.certmath_pi_ramanujan.argtypes = [ctypes.c_int]
+    lib.certmath_pi_ramanujan.restype = CertInterval
     res = lib.certmath_pi_ramanujan(terms)
     return (res.lo, res.hi)
 
+def certified_rr_cf(q: float = 0.5, order: int = 12) -> tuple[float, float]:
+    """Compute a certified IEEE-754 enclosure [lo, hi] for Rogers-Ramanujan K(q)."""
+    lib = _load_shared("rr_cf_cert.c", "rr_cf_v130")
+    lib.certmath_rr_continued_fraction.argtypes = [ctypes.c_double, ctypes.c_int]
+    lib.certmath_rr_continued_fraction.restype = CertInterval
+    res = lib.certmath_rr_continued_fraction(q, order)
+    return (res.lo, res.hi)
 
 def export_pi_lean_certificate(terms: int = 3) -> str:
     """Generate a standalone pure-rational Lean 4 certificate (zero sorryAx)."""
